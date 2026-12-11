@@ -16,6 +16,7 @@ Stack: `product-cutout` (mask, once per photo) → image model (scene) → `scri
 pip install -r requirements.txt          # pillow numpy scipy "rembg[cpu]"
 export APIMART_API_KEY=...               # never write the key into a file or a commit
 ```
+Windows (PowerShell): `pip install -r requirements.txt`, then `setx APIMART_API_KEY "..."` and open a new terminal; use `python` instead of `python3` in the commands below.
 First cutout downloads BiRefNet (~970 MB) into `~/.rembg/models`.
 
 ## The workflow
@@ -25,11 +26,11 @@ First cutout downloads BiRefNet (~970 MB) into `~/.rembg/models`.
 | 1 Prep | `prep.py` EXIF rotate, trim black bars, detect repeats | s | 0 |
 | 2 Cutout | `product-cutout/scripts/cutout.py`, fix with `patch_mask.py` | 15–20 s / photo | 0 (local) |
 | 3 Scene | scene card + optional reference photo | once | 0 |
-| 4 Generate | model repaints each photo, all in parallel | ~40 s / batch | ~$0.03 / image |
+| 4 Generate | model repaints each photo, all in parallel | ~15–35 s / task, tasks run in parallel | ~$0.05 / image |
 | 5 Lock | align, paste original, edge + relight | s / photo | 0 |
 | 6 Look + QC | phone look, residual check, `make_sheet.py` | s | 0 |
 
-A photo already cut out only needs steps 4–6 for every new scene: **< 1 min per batch, ~$0.03 per image** (×2 with `--cands 2`).
+A photo already cut out only needs steps 4–6 for every new scene: **~1 min per batch, ~$0.05 per image** (×2 with `--cands 2`).
 
 ### 1 · Prep
 ```bash
@@ -71,7 +72,7 @@ python3 scripts/batch_inplace.py \
   --out-dir out --tag study --cands 2 --workers 8 --warm 0
 ```
 What happens:
-1. **Prompt** = identity lock + edit rules (keep product/person position, size, pose; change only the room; draw contact shadows) + **camera lock** (same lens, height, horizon, floor plane and vanishing lines; floor meets every leg where it did; no zoom/crop/re-centre; light the subject with the new room's light) + reference instruction + scene card + realism block (`real_block.txt`). Model `gpt-image-2.5-sunburst`, 1152×1536, quality medium; photo = image 1, reference = image 2.
+1. **Prompt** = identity lock + edit rules (keep product/person position, size, pose; change only the room; draw contact shadows) + **camera lock** (same lens, height, horizon, floor plane and vanishing lines; floor meets every leg where it did; no zoom/crop/re-centre; light the subject with the new room's light) + reference instruction + scene card + realism block (`real_block.txt`). Model `gemini-nano-banana-3` (nano banana 3), `size 3:4` + `resolution 2K` (→ 1752×2336; this model rejects pixel sizes and has no quality setting); photo = image 1, reference = image 2. The previous model still works: `--model gpt-image-2.5-sunburst --size 1152x1536 --quality medium`.
 2. **Align.** The model still moves the subject (measured 0–220 px, scale 0.95–1.3). Uniform scale (0.80–1.50) + shift (±320 px) found by phase correlation of edge maps around the subject on a 1/4 copy (seconds). Uniform only: proportions can never change.
 3. **Pick** (with `--cands N`): score = residual + 0.05·|shift| + 60·|1−scale| → the candidate whose camera moved least wins (best perspective).
 4. **Composite**, three layers:

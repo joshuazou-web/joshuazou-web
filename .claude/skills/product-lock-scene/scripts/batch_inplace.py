@@ -91,8 +91,10 @@ def main():
     ap.add_argument("--scene", required=True); ap.add_argument("--lock")
     ap.add_argument("--ref", nargs="*", default=[], help="real photo(s) of the target room, sent as extra reference images")
     ap.add_argument("--out-dir", required=True); ap.add_argument("--tag", default="scene")
-    ap.add_argument("--model", default="gpt-image-2.5-sunburst")
-    ap.add_argument("--size", default="1152x1536"); ap.add_argument("--quality", default="medium")
+    ap.add_argument("--model", default="gemini-nano-banana-3")
+    ap.add_argument("--size", default="3:4", help='aspect ratio for Gemini / nano banana; pixel size such as 1152x1536 for gpt-image')
+    ap.add_argument("--resolution", default="2K", help="1K / 2K / 4K, used with an aspect-ratio size")
+    ap.add_argument("--quality", help="gpt-image only (e.g. medium); not sent unless given")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--scale-range", type=float, nargs=2, default=[0.80, 1.5]); ap.add_argument("--max-shift", type=int, default=320)
     ap.add_argument("--edge", type=int, default=3, help="px of the cutout edge taken from the AI render (kills halos)")
@@ -126,10 +128,13 @@ def main():
         name = os.path.splitext(os.path.basename(img))[0]
         raw = os.path.join(a.out_dir, f"{name}_{a.tag}_raw{'' if k == 0 else k}.png")
         if not os.path.exists(raw) or os.environ.get("REGEN"):
-            r = subprocess.run([sys.executable, "-I", GEN, "--model", a.model, "--size", a.size, "--quality", a.quality,
+            opt = ["--resolution", a.resolution] + (["--quality", a.quality] if a.quality else [])
+            r = subprocess.run([sys.executable, "-I", GEN, "--model", a.model, "--size", a.size, *opt,
                                 "--image", img, *sum([["--image", r] for r in a.ref], []), "--prompt-file", pfile, "--out", raw], capture_output=True, text=True)
             if r.returncode:
                 return img, None, (r.stdout + r.stderr)[-300:]
+            cost = [l for l in r.stdout.splitlines() if l.startswith("cost_usd")]
+            print(f"{os.path.basename(raw)}: {cost[0] if cost else 'generated'}", flush=True)
         return img, raw, ""
 
     jobs = [(img, k) for img in a.images for k in range(a.cands)]

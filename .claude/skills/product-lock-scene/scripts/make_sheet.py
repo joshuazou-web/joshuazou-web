@@ -6,13 +6,18 @@
 
 Labels are drawn by code (Noto Sans CJK), never by the image model.
 """
-import argparse, glob
+import argparse, glob, os
 from PIL import Image, ImageDraw, ImageFont
 
 
 def font(size):
     for f in glob.glob("/usr/share/fonts/**/NotoSansCJK-Bold.ttc", recursive=True):
         return ImageFont.truetype(f, size, index=2)  # index 2 = Simplified Chinese
+    win = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+    for f in [os.path.join(win, n) for n in ("msyhbd.ttc", "msyh.ttc", "simhei.ttf")] + [
+            "/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Medium.ttc"]:
+        if os.path.exists(f):  # Windows: Microsoft YaHei / SimHei; macOS: PingFang
+            return ImageFont.truetype(f, size)
     return ImageFont.load_default()
 
 
@@ -25,6 +30,7 @@ def main():
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     pairs = list(zip(a.pairs[0::2], a.pairs[1::2]))
+    a.cols = max(1, min(a.cols, len(pairs)))  # one pair -> no empty half
     cw, ch, pad, top = 600, 800, 20, 70
     refw = cw + pad if a.ref else 0
     rows = (len(pairs) + a.cols - 1) // a.cols
