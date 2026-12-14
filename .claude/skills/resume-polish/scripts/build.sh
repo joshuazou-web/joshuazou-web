@@ -13,10 +13,12 @@ ASU="${ASU_DIR:-}"
 if [ -z "$ASU" ]; then
   ASU="$(find "$HOME/.claude/plugins" -path '*scripts/build-asu-resume.mjs' 2>/dev/null | head -1 | xargs -r dirname | xargs -r dirname)"
 fi
-if [ -z "$ASU" ] || [ ! -f "$ASU/scripts/build-asu-resume.mjs" ]; then
+if [ -z "$ASU" ] || [ -z "$(find "$ASU" -name build-asu-resume.mjs -not -path '*/node_modules/*' 2>/dev/null | head -1)" ]; then
   ASU=/tmp/ASu-skills
   [ -d "$ASU" ] || git clone -q --depth 1 https://github.com/Hisn00w/ASu-skills.git "$ASU"
 fi
+# The builder moved from scripts/ to skills/make-resume/scripts/ upstream; accept either layout.
+ASU_BUILD="$(find "$ASU" -name build-asu-resume.mjs -not -path '*/node_modules/*' | head -1)"
 
 # Node deps: playwright is global in cloud sessions; docx is installed on demand.
 DEPS=/tmp/resume-polish-node
@@ -24,7 +26,7 @@ node -e "require('docx')" 2>/dev/null || { [ -d "$DEPS/node_modules/docx" ] || n
 export NODE_PATH="$(npm root -g):$DEPS/node_modules"
 python3 -c "import pypdfium2" 2>/dev/null || pip install -q pypdfium2 >/dev/null
 
-node "$ASU/scripts/build-asu-resume.mjs" "$WORK/content.html" "$OUT/$NAME.html" >/dev/null
+node "$ASU_BUILD" "$WORK/content.html" "$OUT/$NAME.html" >/dev/null
 rm -rf "$OUT/logos" "$OUT/icons"; cp -r "$WORK/logos" "$WORK/icons" "$OUT/"
 node "$HERE/render.cjs" "$OUT/$NAME.html" "$OUT/$NAME.pdf"
 node "$HERE/measure.cjs" "$OUT/$NAME.html"
